@@ -23,7 +23,9 @@ import {
   login,
   logout,
   register,
+  loginDemo,
 } from './services/api';
+
 
 import AdminLayout from './components/AdminLayout';
 
@@ -213,6 +215,22 @@ function CrmApp() {
     } finally {
 
       // Возвращаем кнопку в обычное состояние.
+      setLoginLoading(false);
+    }
+  }
+
+  // Вход в демо-версию без регистрации.
+  async function handleDemoLogin() {
+    setAuthError('');
+    try {
+      setLoginLoading(true);
+      const data = await loginDemo();
+      setUser(data.user);
+      setOrganization(data.organization);
+      await fetchLeads();
+    } catch (error) {
+      setAuthError(error.message);
+    } finally {
       setLoginLoading(false);
     }
   }
@@ -497,14 +515,12 @@ function CrmApp() {
     direction
   ) {
     // Все основные этапы нашей воронки.
-    const statuses = [
+        const statuses = [
       'NEW',
       'CONTACTED',
-      'DISCUSSION',
-      'OFFER',
       'WON',
-      'LOST'
     ];
+
 
     // Находим позицию текущего статуса.
     const currentIndex =
@@ -803,10 +819,7 @@ function CrmApp() {
           )}
 
           {/* Кнопка отправки формы. */}
-          <button
-            type="submit"
-            disabled={loginLoading}
-          >
+          <button type="submit" disabled={loginLoading}>
             {loginLoading
               ? 'Подождите...'
               : authMode === 'login'
@@ -814,9 +827,22 @@ function CrmApp() {
                 : 'Зарегистрироваться'}
           </button>
 
+          <button
+            type="button"
+            onClick={handleDemoLogin}
+            disabled={loginLoading}
+            style={{
+              marginTop: '10px',
+              background: '#1e293b',
+              border: '1px solid #38bdf8',
+              color: '#38bdf8',
+            }}
+          >
+            👀 Посмотреть демо-версию
+          </button>
         </form>
-
       </div>
+
     );
   }
 
@@ -918,11 +944,7 @@ function CrmApp() {
           ВОРОНКА
           ================================================== */}
 
-      <div className="kanban-board">
-
-
-        {/* NEW */}
-
+            <div className="kanban-board">
         <KanbanColumn
           title="🆕 Новые"
           status="NEW"
@@ -932,11 +954,8 @@ function CrmApp() {
           onSelect={setSelectedLead}
         />
 
-
-        {/* CONTACTED */}
-
         <KanbanColumn
-          title="📞 Связались"
+          title="🔧 В работе"
           status="CONTACTED"
           leads={leads}
           onMove={handleMoveLead}
@@ -944,55 +963,16 @@ function CrmApp() {
           onSelect={setSelectedLead}
         />
 
-
-        {/* DISCUSSION */}
-
         <KanbanColumn
-          title="💬 Обсуждение"
-          status="DISCUSSION"
-          leads={leads}
-          onMove={handleMoveLead}
-          onDelete={handleDeleteLead}
-          onSelect={setSelectedLead}
-        />
-
-
-        {/* OFFER */}
-
-        <KanbanColumn
-          title="📄 Предложение"
-          status="OFFER"
-          leads={leads}
-          onMove={handleMoveLead}
-          onDelete={handleDeleteLead}
-          onSelect={setSelectedLead}
-        />
-
-
-        {/* WON */}
-
-        <KanbanColumn
-          title="💰 Сделка"
+          title="✅ Выполнено"
           status="WON"
           leads={leads}
           onMove={handleMoveLead}
           onDelete={handleDeleteLead}
           onSelect={setSelectedLead}
         />
-
-
-        {/* LOST */}
-
-        <KanbanColumn
-          title="❌ Потеряно"
-          status="LOST"
-          leads={leads}
-          onMove={handleMoveLead}
-          onDelete={handleDeleteLead}
-          onSelect={setSelectedLead}
-        />
-
       </div>
+
 
       {selectedLead && (
         <div className="lead-modal"

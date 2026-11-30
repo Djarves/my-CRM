@@ -1,6 +1,5 @@
 import { useParams } from 'react-router-dom';
 import { useEffect, useState } from 'react';
-// Подключаем функцию отправки заявки на backend.
 import {
     createUniversalLead,
     getPublicOrganization,
@@ -9,148 +8,105 @@ import {
 
 import './UniversalConfigurator.css';
 
-// Публичный конфигуратор организации.
 function UniversalConfigurator() {
-
-    // Получаем slug организации из URL.
-    // Например: /configurator/avtozapchasti
     const { slug } = useParams();
 
-    // Информация об организации.
     const [organization, setOrganization] = useState(null);
-
-    // Список услуг организации.
     const [services, setServices] = useState([]);
-
-    // Список ID выбранных клиентом услуг.
     const [selectedServices, setSelectedServices] = useState([]);
-
-    // Состояние загрузки организации.
     const [isOrganizationLoading, setIsOrganizationLoading] = useState(true);
 
     // Данные клиента.
     const [name, setName] = useState('');
     const [phone, setPhone] = useState('');
+    const [description, setDescription] = useState('');
 
-    // Состояние отправки формы.
     const [isLoading, setIsLoading] = useState(false);
-
-    // Сообщение пользователю.
     const [message, setMessage] = useState('');
 
-    // Загружаем информацию об организации при открытии страницы.
     useEffect(() => {
-
         async function loadOrganization() {
             try {
-
-                // Получаем организацию по slug.
                 const data = await getPublicOrganization(slug);
-
-                // Сохраняем информацию об организации.
                 setOrganization(data);
 
-                // Получаем услуги этой организации.
                 const organizationServices =
                     await getPublicOrganizationServices(slug);
-
-                // Сохраняем список услуг.
                 setServices(organizationServices);
-
             } catch (error) {
-
-                // Показываем ошибку в консоли.
-                console.error(
-                    'Ошибка загрузки организации:',
-                    error
-                );
-
+                console.error('Ошибка загрузки организации:', error);
                 setMessage(
                     error.message || 'Не удалось загрузить организацию.'
                 );
-
             } finally {
-
-                // Завершаем загрузку.
                 setIsOrganizationLoading(false);
             }
         }
 
         loadOrganization();
-
     }, [slug]);
 
-    // Отправляем заявку организации.
+    // Считаем итоговую стоимость выбранных услуг.
+    const chosenItems = services.filter((s) =>
+        selectedServices.includes(s.id)
+    );
+    const totalFrom = chosenItems.reduce(
+        (sum, s) => sum + (Number(s.price_from) || 0),
+        0
+    );
+    const totalTo = chosenItems.reduce(
+        (sum, s) => sum + (Number(s.price_to) || Number(s.price_from) || 0),
+        0
+    );
+
     async function handleSubmit(event) {
-
-        // Запрещаем перезагрузку страницы.
         event.preventDefault();
-
-        // Сбрасываем старое сообщение.
         setMessage('');
 
         try {
-
-            // Показываем процесс отправки.
             setIsLoading(true);
 
-            // Отправляем заявку на backend.
             await createUniversalLead(slug, {
                 name: name.trim(),
                 phone: phone.trim(),
                 serviceIds: selectedServices,
-                businessType: 'Не указано',
-                goal: 'Заявка через универсальный конфигуратор',
-                description: '',
-                budget: 0,
+                businessType: organization?.name || 'Автосервис',
+                goal: 'Расчёт через онлайн-калькулятор',
+                description: description.trim(),
+                budget: totalFrom,
                 options: {},
             });
 
-            // Очищаем поля после успешной отправки.
             setName('');
             setPhone('');
-
-            // Показываем подтверждение.
-            setMessage('Заявка успешно отправлена!');
-
+            setDescription('');
+            setSelectedServices([]);
+            setMessage('✅ Заявка отправлена! Мы скоро свяжемся с вами.');
         } catch (error) {
-
-            // Выводим ошибку в консоль.
             console.error('Ошибка отправки заявки:', error);
-
-            // Показываем сообщение пользователю.
-            setMessage(
-                error.message || 'Не удалось отправить заявку.'
-            );
-
+            setMessage(error.message || 'Не удалось отправить заявку.');
         } finally {
-
-            // Завершаем состояние загрузки.
             setIsLoading(false);
         }
     }
 
-    // Пока загружаем организацию, показываем загрузку.
     if (isOrganizationLoading) {
         return (
             <div className="universal-configurator">
                 <div className="configurator-card">
                     <h1>Загрузка...</h1>
-                    <p>Подождите, загружаем информацию об организации.</p>
+                    <p>Подождите, загружаем прайс-лист.</p>
                 </div>
             </div>
         );
     }
 
-    // Если организация не найдена или заблокирована.
     if (!organization) {
         return (
             <div className="universal-configurator">
                 <div className="configurator-card">
-                    <h1>Организация недоступна</h1>
-                    <p>
-                        К сожалению, эта страница сейчас недоступна.
-                    </p>
+                    <h1>Страница недоступна</h1>
+                    <p>К сожалению, эта страница сейчас недоступна.</p>
                 </div>
             </div>
         );
@@ -158,40 +114,21 @@ function UniversalConfigurator() {
 
     return (
         <div className="universal-configurator">
-
             <div className="configurator-card">
-
-                <h1>
-                    {isOrganizationLoading
-                        ? 'Загрузка...'
-                        : organization
-                            ? organization.name
-                            : 'Организация не найдена'}
-                </h1>
-
+                <h1>{organization.name}</h1>
                 <p>
-                    Заполните контактные данные,
-                    и организация свяжется с вами.
+                    Отметьте нужные услуги, чтобы узнать примерную стоимость и
+                    оставить заявку.
                 </p>
 
-
-                {/* Заголовок каталога услуг. */}
                 <div className="configurator-services">
-
                     <h2>Выберите нужные услуги</h2>
 
-                    {/* Проверяем, есть ли услуги у организации. */}
                     {services.length === 0 ? (
-
-                        <p>Пока нет доступных услуг.</p>
-
+                        <p>Прайс-лист пока наполняется.</p>
                     ) : (
-
                         <div className="services-list">
-
-                            {/* Перебираем массив услуг. */}
                             {services.map((service) => (
-
                                 <div
                                     className={
                                         selectedServices.includes(service.id)
@@ -200,96 +137,108 @@ function UniversalConfigurator() {
                                     }
                                     key={service.id}
                                     onClick={() => {
-                                        setSelectedServices((currentServices) => {
-
-                                            // Если услуга уже выбрана — убираем её.
-                                            if (currentServices.includes(service.id)) {
-                                                return currentServices.filter(
-                                                    (id) => id !== service.id
-                                                );
-                                            }
-
-                                            // Если не выбрана — добавляем.
-                                            return [...currentServices, service.id];
-                                        });
+                                        setSelectedServices((current) =>
+                                            current.includes(service.id)
+                                                ? current.filter(
+                                                      (id) => id !== service.id
+                                                  )
+                                                : [...current, service.id]
+                                        );
                                     }}
                                 >
-
-                                    {/* Название услуги. */}
                                     <h3>{service.name}</h3>
-
-                                    {/* Описание услуги. */}
-                                    <p>{service.description}</p>
-
-                                    {/* Стоимость услуги. */}
+                                    {service.description && (
+                                        <p>{service.description}</p>
+                                    )}
                                     <div className="service-price">
-
-                                        от {Number(service.price_from).toLocaleString('ru-RU')} ₽
-
+                                        от{' '}
+                                        {Number(
+                                            service.price_from
+                                        ).toLocaleString('ru-RU')}{' '}
+                                        ₽
                                         {service.price_to &&
-                                            ` — ${Number(service.price_to).toLocaleString('ru-RU')} ₽`
-                                        }
-
+                                            ` — ${Number(
+                                                service.price_to
+                                            ).toLocaleString('ru-RU')} ₽`}
                                     </div>
-
                                 </div>
-
                             ))}
-
                         </div>
-
                     )}
-
                 </div>
 
+                {/* Итоговый блок расчёта */}
+                {chosenItems.length > 0 && (
+                    <div
+                        style={{
+                            background: '#0f172a',
+                            border: '1px solid #38bdf8',
+                            borderRadius: '10px',
+                            padding: '14px 18px',
+                            margin: '18px 0',
+                            color: '#f8fafc',
+                        }}
+                    >
+                        <div style={{ fontSize: '14px', color: '#94a3b8' }}>
+                            Выбрано услуг: {chosenItems.length}
+                        </div>
+                        <div
+                            style={{
+                                fontSize: '20px',
+                                fontWeight: '700',
+                                color: '#38bdf8',
+                                marginTop: '4px',
+                            }}
+                        >
+                            Итого ориентировочно: от{' '}
+                            {totalFrom.toLocaleString('ru-RU')} ₽
+                            {totalTo > totalFrom
+                                ? ` до ${totalTo.toLocaleString('ru-RU')} ₽`
+                                : ''}
+                        </div>
+                    </div>
+                )}
 
                 <form onSubmit={handleSubmit}>
-
                     <label>
                         Ваше имя
-
                         <input
                             type="text"
                             value={name}
-                            onChange={(event) =>
-                                setName(event.target.value)
-                            }
-                            placeholder="Введите ваше имя"
+                            onChange={(e) => setName(e.target.value)}
+                            placeholder="Например: Алексей"
                             required
                         />
                     </label>
 
                     <label>
                         Номер телефона
-
                         <input
                             type="tel"
                             value={phone}
-                            onChange={(event) =>
-                                setPhone(event.target.value)
-                            }
-                            placeholder="+7..."
+                            onChange={(e) => setPhone(e.target.value)}
+                            placeholder="+7 (999) 000-00-00"
+                            required
                         />
                     </label>
 
-                    <button
-                        type="submit"
-                        disabled={isLoading}
-                    >
-                        {isLoading ? 'Отправляем...' : 'Отправить заявку'}
-                    </button>
+                    <label>
+                        Марка авто и комментарий (необязательно)
+                        <input
+                            type="text"
+                            value={description}
+                            onChange={(e) => setDescription(e.target.value)}
+                            placeholder="Например: Toyota Corolla, стук спереди"
+                        />
+                    </label>
 
+                    <button type="submit" disabled={isLoading}>
+                        {isLoading ? 'Отправляем...' : 'Записаться / Узнать точную цену'}
+                    </button>
                 </form>
 
-                {/* Сообщение об отправке или ошибке. */}
-                {message && (
-                    <p className="configurator-message">
-                        {message}
-                    </p>
-                )}
-
+                {message && <p className="configurator-message">{message}</p>}
             </div>
-
         </div>
     );
 }

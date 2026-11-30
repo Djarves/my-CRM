@@ -660,3 +660,16 @@ export async function deleteConfiguratorService(id) {
     }
     return data;
 }
+
+// Вход в демо-версию CRM без регистрации.
+export async function loginDemo() {
+    const response = await fetch(`${API_URL}/api/auth/demo`, {
+        method: 'POST',
+        credentials: 'include',
+    });
+    const data = await response.json();
+    if (!response.ok) {
+        throw new Error(data.message || data.error || 'Не удалось открыть демо-версию');
+    }
+    return data;
+}

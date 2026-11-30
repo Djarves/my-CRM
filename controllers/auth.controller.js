@@ -425,5 +425,153 @@ async function getMe(req, res) {
     }
 }
 
+// Вход в демо-версию CRM (создаёт демо-организацию автоматически при первом запуске).
+async function demoLogin(req, res) {
+    let client;
+    let transactionStarted = false;
+
+    try {
+        client = await pool.connect();
+
+        const demoEmail = 'demo@sklad-nk.ru';
+        const demoSlug = 'demo-sklad';
+
+        // Проверяем, существует ли уже демо-пользователь.
+        let userResult = await client.query(
+            `SELECT
+                u.id,
+                u.name,
+                u.email,
+                o.id AS organization_id,
+                o.name AS organization_name,
+                o.slug AS organization_slug,
+                m.role
+             FROM users u
+             JOIN organization_members m ON m.user_id = u.id
+             JOIN organizations o ON o.id = m.organization_id
+             WHERE u.email = $1
+             LIMIT 1`,
+            [demoEmail]
+        );
+
+        let demoAccount;
+
+        if (userResult.rows.length > 0) {
+            demoAccount = userResult.rows[0];
+        } else {
+            // Если демо-аккаунта ещё нет — создаём его с тестовыми данными.
+            await client.query('BEGIN');
+            transactionStarted = true;
+
+            const passwordHash = await bcrypt.hash(crypto.randomBytes(16).toString('hex'), 10);
+
+            const newUser = await client.query(
+                `INSERT INTO users (name, email, password_hash)
+                 VALUES ($1, $2, $3)
+                 RETURNING id, name, email`,
+                ['Демо-пользователь', demoEmail, passwordHash]
+            );
+
+            const newOrg = await client.query(
+                `INSERT INTO organizations (name, slug)
+                 VALUES ($1, $2)
+                 RETURNING id, name, slug`,
+                ['Демо-компания «АвтоМастер»', demoSlug]
+            );
+
+            const u = newUser.rows[0];
+            const o = newOrg.rows[0];
+
+            await client.query(
+                `INSERT INTO organization_members (organization_id, user_id, role)
+                 VALUES ($1, $2, 'owner')`,
+                [o.id, u.id]
+            );
+
+            // Добавляем 3 тестовые услуги в конфигуратор демо-организации.
+            await client.query(
+                `INSERT INTO configurator_services (organization_id, name, description, price_from, price_to, sort_order)
+                 VALUES
+                 ($1, 'Компьютерная диагностика', 'Полная проверка электронных систем и чтение ошибок', 1500, 2500, 1),
+                 ($1, 'Замена масла и фильтров', 'Замена масла в ДВС, масляного и воздушного фильтров', 1200, 2000, 2),
+                 ($1, 'Ремонт ходовой части', 'Диагностика подвески и замена изношенных деталей', 3000, 12000, 3)`,
+                [o.id]
+            );
+
+            // Добавляем 2 тестовые заявки в воронку, чтобы CRM не была пустой.
+            await client.query(
+                `INSERT INTO leads (organization_id, name, phone, business_type, goal, description, budget, price_from, price_to, source, status)
+                 VALUES
+                 ($1, 'Иван Петров (Toyota Camry)', '+7 914 123-45-67', 'Автосервис', 'Заявка через конфигуратор', 'Нужна диагностика и замена масла перед поездкой', 4000, 2700, 4500, 'universal_configurator', 'NEW'),
+                 ($1, 'Сергей Николаев', '+7 924 987-65-43', 'Автосервис', 'Ремонт подвески', 'Стук спереди справа при проезде кочек', 8000, 3000, 12000, 'crm', 'CONTACTED')`,
+                [o.id]
+            );
+
+            await client.query('COMMIT');
+            transactionStarted = false;
+
+            demoAccount = {
+                id: u.id,
+                name: u.name,
+                email: u.email,
+                organization_id: o.id,
+                organization_name: o.name,
+                organization_slug: o.slug,
+                role: 'owner',
+            };
+        }
+
+        // Создаём JWT-токен для демо-входа.
+        const token = jwt.sign(
+            {
+                organizationId: String(demoAccount.organization_id),
+                role: demoAccount.role,
+            },
+            process.env.JWT_SECRET,
+            {
+                subject: String(demoAccount.id),
+                expiresIn: '1d',
+            }
+        );
+
+        res.cookie('token', token, {
+            httpOnly: true,
+            secure: process.env.NODE_ENV === 'production',
+            sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
+            maxAge: 24 * 60 * 60 * 1000,
+            path: '/',
+        });
+
+        return res.status(200).json({
+            message: 'Вход в демо-версию выполнен',
+            user: {
+                id: demoAccount.id,
+                name: demoAccount.name,
+                email: demoAccount.email,
+            },
+            organization: {
+                id: demoAccount.organization_id,
+                name: demoAccount.organization_name,
+                slug: demoAccount.organization_slug,
+            },
+            role: demoAccount.role,
+        });
+
+    } catch (error) {
+        if (transactionStarted) {
+            await client.query('ROLLBACK');
+        }
+        console.error('Ошибка демо-входа:', error);
+        return res.status(500).json({
+            message: 'Не удалось запустить демо-версию',
+        });
+    } finally {
+        if (client) {
+            client.release();
+        }
+    }
+}
+
+
 // Экспортируем функцию регистрации.
-module.exports = { register, login, logout, getMe };
+module.exports = { register, login, logout, getMe, demoLogin };
