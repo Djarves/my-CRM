@@ -27,6 +27,9 @@ import {
 
 import AdminLayout from './components/AdminLayout';
 
+import MyConfigurator from './components/MyConfigurator';
+
+
 // Публичный универсальный конфигуратор организаций.
 import UniversalConfigurator from './pages/UniversalConfigurator';
 
@@ -52,6 +55,9 @@ function CrmApp() {
 
   // Данные организации пользователя.
   const [organization, setOrganization] = useState(null);
+
+  const [activeTab, setActiveTab] = useState('leads');
+
 
   // Пока true — проверяем авторизацию.
   const [authLoading, setAuthLoading] = useState(true);
@@ -140,7 +146,7 @@ function CrmApp() {
 
         // Сохраняем пользователя.
         setUser(data.user);
-
+        setOrganization(data.organization);
         // Загружаем лидов только после проверки.
         await fetchLeads();
 
@@ -192,7 +198,7 @@ function CrmApp() {
 
       // Сохраняем авторизованного пользователя.
       setUser(data.user);
-
+      setOrganization(data.organization);
       // Загружаем лидов его организации.
       await fetchLeads();
 
@@ -235,7 +241,7 @@ function CrmApp() {
 
       // Сохраняем авторизованного пользователя.
       setUser(data.user);
-
+      setOrganization(data.organization);
       // Загружаем заявки его организации.
       await fetchLeads();
 
@@ -264,6 +270,8 @@ function CrmApp() {
 
       // Удаляем пользователя из состояния React.
       setUser(null);
+      setOrganization(null);
+      setActiveTab('leads');
 
       // Очищаем список лидов.
       setLeads([]);
@@ -831,6 +839,10 @@ function CrmApp() {
             ⚙️ Панель Super Admin
           </button>
         )}
+        <button onClick={() => { window.location.href = '/my-configurator'; }}>
+          🧩 Мой конфигуратор
+        </button>
+
         {/* Кнопка выхода из аккаунта. */}
         <button
           onClick={handleLogout}
@@ -849,6 +861,7 @@ function CrmApp() {
 
 
       {/* ФОРМА НОВОГО ЛИДА */}
+
 
       <form
         onSubmit={handleAddLead}
@@ -1385,6 +1398,8 @@ function App() {
 
       {/* Основная CRM остаётся без изменений */}
       <Route path="/" element={<CrmApp />} />
+
+      <Route path="/my-configurator" element={<MyConfigurator />} />
 
       {/* Публичный конфигуратор организации. */}
       <Route

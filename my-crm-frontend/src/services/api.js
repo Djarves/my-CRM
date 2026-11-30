@@ -620,3 +620,43 @@ export async function getPublicOrganizationServices(slug) {
     // Возвращаем список услуг.
     return data.services;
 }
+
+// Получаем услуги конфигуратора текущей организации (для личного кабинета).
+export async function getMyConfiguratorServices() {
+    const response = await fetch(`${API_URL}/api/leads/configurator/services`, {
+        credentials: 'include',
+    });
+    const data = await response.json();
+    if (!response.ok) {
+        throw new Error(data.error || 'Не удалось загрузить услуги');
+    }
+    return data.services;
+}
+
+// Добавляем новую услугу в конфигуратор организации.
+export async function createConfiguratorService(serviceData) {
+    const response = await fetch(`${API_URL}/api/leads/configurator/services`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(serviceData),
+    });
+    const data = await response.json();
+    if (!response.ok) {
+        throw new Error(data.error || 'Не удалось создать услугу');
+    }
+    return data.service;
+}
+
+// Удаляем услугу из конфигуратора организации.
+export async function deleteConfiguratorService(id) {
+    const response = await fetch(`${API_URL}/api/leads/configurator/services/${id}`, {
+        method: 'DELETE',
+        credentials: 'include',
+    });
+    const data = await response.json();
+    if (!response.ok) {
+        throw new Error(data.error || 'Не удалось удалить услугу');
+    }
+    return data;
+}

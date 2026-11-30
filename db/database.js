@@ -5,22 +5,24 @@ const { Pool } = require('pg');
 // Загружаем переменные из файла .env.
 require('dotenv').config();
 
-
 // Создаём пул подключения к PostgreSQL.
 const pool = new Pool({
     // Берём строку подключения из .env.
     connectionString: process.env.DATABASE_URL,
 
+    // Обязательно для облачных БД (Neon / Render), чтобы не обрывалось SSL-соединение.
+    ssl: {
+        rejectUnauthorized: false,
+    },
+
     // Максимум 10 одновременных подключений.
     max: 10,
 
-    // Неиспользуемое соединение закрывается
-    // после 30 секунд простоя.
-    idleTimeoutMillis: 30000,
+    // Закрываем простаивающее соединение через 10 секунд (раньше, чем его сбросит облако).
+    idleTimeoutMillis: 10000,
 
-    // Если новое соединение не устанавливается
-    // за 5 секунд — считаем попытку неудачной.
-    connectionTimeoutMillis: 5000,
+    // Даём 15 секунд на подключение, если база "просыпается" после сна.
+    connectionTimeoutMillis: 15000,
 
     // Разрешаем TCP keep-alive.
     keepAlive: true,
@@ -29,20 +31,11 @@ const pool = new Pool({
     keepAliveInitialDelayMillis: 10000,
 });
 
-
-// Если Pool обнаружил ошибку у соединения,
-// выводим её в терминал.
+// Если Pool обнаружил ошибку у фонового соединения,
+// выводим её в терминал без падения всего сервера.
 pool.on('error', (err) => {
-
-    console.error(
-        '⚠️ Ошибка PostgreSQL:',
-        err.message
-    );
-
+    console.error('⚠️ Ошибка фонового соединения PostgreSQL:', err.message);
 });
 
-
 // Экспортируем Pool.
-// Его будут использовать контроллеры,
-// initDatabase() и другие части backend.
 module.exports = pool;

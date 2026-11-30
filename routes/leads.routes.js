@@ -11,11 +11,14 @@ const {
     deleteLead
 } = require('../controllers/leads.controller');
 
-// Подключаем универсальный публичный конфигуратор.
+// Подключаем универсальный конфигуратор (публичный и кабинет организации).
 const {
     createUniversalLead,
     getPublicOrganization,
     getPublicOrganizationServices,
+    getMyConfiguratorServices,
+    createConfiguratorService,
+    deleteConfiguratorService,
 } = require('../controllers/universal-leads.controller');
 
 // Подключаем проверку авторизации.
@@ -30,7 +33,12 @@ const {
 // Получение заявок — только для авторизованных пользователей.
 router.get('/', authenticateToken, getLeads);
 
-// Публичное создание заявки из конфигуратора.
+// Управление услугами конфигуратора внутри личного кабинета организации.
+router.get('/configurator/services', authenticateToken, getMyConfiguratorServices);
+router.post('/configurator/services', authenticateToken, createConfiguratorService);
+router.delete('/configurator/services/:id', authenticateToken, deleteConfiguratorService);
+
+// Публичное создание заявки из основного конфигуратора.
 router.post('/public', publicLeadLimiter, createPublicLead);
 
 // Публичная заявка через универсальный конфигуратор организации.

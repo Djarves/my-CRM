@@ -251,8 +251,120 @@ async function getPublicOrganizationServices(req, res) {
     }
 }
 
+// ==================================================
+// УПРАВЛЕНИЕ УСЛУГАМИ КОНФИГУРАТОРА (ВНУТРИ CRM)
+// ==================================================
+
+// Получение всех услуг текущей организации (включая выключенные).
+async function getMyConfiguratorServices(req, res) {
+    try {
+        const organizationId = req.user.organizationId;
+
+        const result = await dbQuery(
+            `SELECT id, name, description, category, price_from, price_to, is_active, sort_order
+             FROM configurator_services
+             WHERE organization_id = $1
+             ORDER BY sort_order ASC, id ASC`,
+            [organizationId]
+        );
+
+        return res.json({
+            success: true,
+            services: result.rows,
+        });
+    } catch (error) {
+        console.error('Ошибка загрузки услуг организации:', error);
+        return res.status(500).json({
+            success: false,
+            error: 'Не удалось загрузить услуги конфигуратора.',
+        });
+    }
+}
+
+// Добавление новой услуги в конфигуратор организации.
+async function createConfiguratorService(req, res) {
+    try {
+        const organizationId = req.user.organizationId;
+        const { name, description, category, price_from, price_to } = req.body;
+
+        if (typeof name !== 'string' || !name.trim()) {
+            return res.status(400).json({
+                success: false,
+                error: 'Укажите название услуги.',
+            });
+        }
+
+        const parsedPriceFrom = Number(price_from) || 0;
+        const parsedPriceTo = price_to ? Number(price_to) : null;
+
+        const result = await dbQuery(
+            `INSERT INTO configurator_services (
+                organization_id,
+                name,
+                description,
+                category,
+                price_from,
+                price_to
+            )
+            VALUES ($1, $2, $3, $4, $5, $6)
+            RETURNING *`,
+            [
+                organizationId,
+                name.trim(),
+                typeof description === 'string' ? description.trim() : '',
+                typeof category === 'string' ? category.trim() : 'Основное',
+                parsedPriceFrom,
+                parsedPriceTo,
+            ]
+        );
+
+        return res.status(201).json({
+            success: true,
+            service: result.rows[0],
+        });
+    } catch (error) {
+        console.error('Ошибка создания услуги:', error);
+        return res.status(500).json({
+            success: false,
+            error: 'Не удалось добавить услугу.',
+        });
+    }
+}
+
+// Удаление услуги из конфигуратора организации.
+async function deleteConfiguratorService(req, res) {
+    try {
+        const organizationId = req.user.organizationId;
+        const serviceId = Number(req.params.id);
+
+        if (!Number.isSafeInteger(serviceId) || serviceId <= 0) {
+            return res.status(400).json({
+                success: false,
+                error: 'Некорректный ID услуги.',
+            });
+        }
+
+        await dbQuery(
+            `DELETE FROM configurator_services
+             WHERE id = $1 AND organization_id = $2`,
+            [serviceId, organizationId]
+        );
+
+        return res.json({ success: true });
+    } catch (error) {
+        console.error('Ошибка удаления услуги:', error);
+        return res.status(500).json({
+            success: false,
+            error: 'Не удалось удалить услугу.',
+        });
+    }
+}
+
 module.exports = {
     createUniversalLead,
     getPublicOrganization,
     getPublicOrganizationServices,
+    getMyConfiguratorServices,
+    createConfiguratorService,
+    deleteConfiguratorService,
 };
