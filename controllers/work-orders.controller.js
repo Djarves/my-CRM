@@ -240,6 +240,19 @@ async function createWorkOrderFromLead(req, res) {
                     notes,
                 });
 
+                // Если клиент выбрал услуги в конфигураторе — сразу добавляем их в заказ-наряд.
+                const services = Array.isArray(lead.options?.services) ? lead.options.services : [];
+                if (services.length > 0) {
+                    for (const srv of services) {
+                        await db.query(
+                            `INSERT INTO work_order_items (organization_id, work_order_id, name, category, quantity, unit_price)
+                             VALUES ($1, $2, $3, 'SERVICE', 1, $4)`,
+                            [organizationId, workOrder.id, srv.name, Number(srv.price_from) || 0]
+                        );
+                    }
+                    await recalculateWorkOrderTotal(db, organizationId, workOrder.id);
+                }
+
                 await db.query('COMMIT');
                 return res.status(201).json({ success: true, workOrder });
             } catch (error) {
@@ -468,37 +481,44 @@ async function addWorkOrderItem(req, res) {
         return res.status(400).json({ success: false, error: 'Проверьте название, тип, количество и цену позиции' });
     }
 
-    const db = await pool.connect();
     try {
-        await db.query('BEGIN');
+        return await runWithRetry(async () => {
+            const db = await pool.connect();
+            try {
+                await db.query('BEGIN');
 
-        const orderCheck = await db.query(
-            `SELECT id FROM work_orders WHERE id = $1 AND organization_id = $2`,
-            [workOrderId, organizationId]
-        );
-        if (orderCheck.rowCount === 0) {
-            await db.query('ROLLBACK');
-            return res.status(404).json({ success: false, error: 'Заказ-наряд не найден' });
-        }
+                const orderCheck = await db.query(
+                    `SELECT id FROM work_orders WHERE id = $1 AND organization_id = $2`,
+                    [workOrderId, organizationId]
+                );
+                if (orderCheck.rowCount === 0) {
+                    await db.query('ROLLBACK');
+                    return res.status(404).json({ success: false, error: 'Заказ-наряд не найден' });
+                }
 
-        await db.query(
-            `INSERT INTO work_order_items (organization_id, work_order_id, name, category, quantity, unit_price)
-             VALUES ($1, $2, $3, $4, $5, $6)`,
-            [organizationId, workOrderId, name, category, quantity, unitPrice]
-        );
+                await db.query(
+                    `INSERT INTO work_order_items (organization_id, work_order_id, name, category, quantity, unit_price)
+                     VALUES ($1, $2, $3, $4, $5, $6)`,
+                    [organizationId, workOrderId, name, category, quantity, unitPrice]
+                );
 
-        const updatedOrder = await recalculateWorkOrderTotal(db, organizationId, workOrderId);
-        await db.query('COMMIT');
+                const updatedOrder = await recalculateWorkOrderTotal(db, organizationId, workOrderId);
+                await db.query('COMMIT');
 
-        return res.status(201).json({ success: true, workOrder: updatedOrder });
+                return res.status(201).json({ success: true, workOrder: updatedOrder });
+            } catch (error) {
+                await db.query('ROLLBACK').catch(() => { });
+                throw error;
+            } finally {
+                db.release();
+            }
+        });
     } catch (error) {
-        await db.query('ROLLBACK').catch(() => { });
         console.error('Ошибка добавления позиции:', error);
         return res.status(500).json({ success: false, error: 'Ошибка сервера' });
-    } finally {
-        db.release();
     }
 }
+
 
 // Удаление позиции из заказ-наряда.
 async function deleteWorkOrderItem(req, res) {
@@ -533,7 +553,7 @@ async function deleteWorkOrderItem(req, res) {
     }
 }
 
-// Обновление статуса заказ-наряда и отметки об оплате.
+// Обновление статуса заказ-наряда, отметки об оплате и синхронизация с воронкой лидов.
 async function updateWorkOrderStatus(req, res) {
     const organizationId = req.user.organizationId;
     const workOrderId = Number(req.params.id);
@@ -564,12 +584,32 @@ async function updateWorkOrderStatus(req, res) {
             return res.status(404).json({ success: false, error: 'Заказ-наряд не найден' });
         }
 
-        return res.json({ success: true, workOrder: result.rows[0] });
+        const updatedOrder = result.rows[0];
+
+        // Если заказ-наряд связан с заявкой — двигаем заявку по воронке и обновляем бюджет.
+        if (updatedOrder.lead_id && status) {
+            const leadStatus =
+                status === 'IN_PROGRESS' ? 'CONTACTED' :
+                    status === 'COMPLETED' ? 'WON' : null;
+
+            if (leadStatus) {
+                const roundedBudget = Math.round(Number(updatedOrder.total_amount) || 0);
+                await pool.query(
+                    `UPDATE leads
+                     SET status = $1, budget = $2, updated_at = NOW()
+                     WHERE id = $3 AND organization_id = $4`,
+                    [leadStatus, roundedBudget, updatedOrder.lead_id, organizationId]
+                );
+            }
+        }
+
+        return res.json({ success: true, workOrder: updatedOrder });
     } catch (error) {
         console.error('Ошибка обновления статуса заказа:', error);
         return res.status(500).json({ success: false, error: 'Ошибка сервера' });
     }
 }
+
 
 module.exports = {
     getWorkOrders,

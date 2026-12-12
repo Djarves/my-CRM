@@ -93,16 +93,53 @@ function WorkOrders() {
 
     const statuses = { NEW: 'Новый', IN_PROGRESS: 'В работе', COMPLETED: 'Завершен' };
     const cats = { WORK: 'Работа', PART: 'Запчасть', SERVICE: 'Услуга' };
+    // Считаем статистику за сегодня и за текущий месяц
+    const now = new Date();
+    const isSameDay = (d) => {
+        const dt = new Date(d);
+        return dt.getDate() === now.getDate() && dt.getMonth() === now.getMonth() && dt.getFullYear() === now.getFullYear();
+    };
+    const isSameMonth = (d) => {
+        const dt = new Date(d);
+        return dt.getMonth() === now.getMonth() && dt.getFullYear() === now.getFullYear();
+    };
+
+    const paidOrders = orders.filter((o) => o.is_paid);
+    const todayRevenue = paidOrders
+        .filter((o) => isSameDay(o.completed_at || o.updated_at || o.created_at))
+        .reduce((sum, o) => sum + Number(o.total_amount || 0), 0);
+    const monthRevenue = paidOrders
+        .filter((o) => isSameMonth(o.completed_at || o.updated_at || o.created_at))
+        .reduce((sum, o) => sum + Number(o.total_amount || 0), 0);
+    const inProgressCount = orders.filter((o) => o.status === 'IN_PROGRESS').length;
 
     return (
-        <div style={{ minHeight: '100vh', background: '#0f172a', color: '#f8fafc', padding: '24px' }}>
+        <div style={{ minHeight: '100vh', width: '100%', boxSizing: 'border-box', overflowX: 'hidden', background: '#0f172a', color: '#f8fafc', padding: '20px' }}>
             <header className="crm-header" style={{ marginBottom: '20px' }}>
                 <h1 style={{ margin: 0 }}>Заказ-наряды ({orders.length})</h1>
-                <div style={{ display: 'flex', gap: '10px' }}>
+                <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
                     <button onClick={() => setShowNew(!showNew)}>{showNew ? 'Скрыть' : '+ Новый без заявки'}</button>
                     <button onClick={() => { window.location.href = '/'; }}>Назад в CRM</button>
                 </div>
             </header>
+
+            {/* Блок статистики за день и месяц */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px', marginBottom: '20px' }}>
+                <div style={{ background: '#1e293b', padding: '14px', borderRadius: '10px', border: '1px solid #334155' }}>
+                    <div style={{ color: '#94a3b8', fontSize: '13px' }}>Выручка за сегодня</div>
+                    <div style={{ fontSize: '20px', fontWeight: '700', color: '#4ade80', marginTop: '4px' }}>{todayRevenue.toLocaleString('ru-RU')} руб.</div>
+                </div>
+                <div style={{ background: '#1e293b', padding: '14px', borderRadius: '10px', border: '1px solid #334155' }}>
+                    <div style={{ color: '#94a3b8', fontSize: '13px' }}>Выручка за месяц</div>
+                    <div style={{ fontSize: '20px', fontWeight: '700', color: '#38bdf8', marginTop: '4px' }}>{monthRevenue.toLocaleString('ru-RU')} руб.</div>
+                </div>
+                <div style={{ background: '#1e293b', padding: '14px', borderRadius: '10px', border: '1px solid #334155' }}>
+                    <div style={{ color: '#94a3b8', fontSize: '13px' }}>Машин в работе</div>
+                    <div style={{ fontSize: '20px', fontWeight: '700', color: '#fbbf24', marginTop: '4px' }}>{inProgressCount}</div>
+                </div>
+            </div>
+
+
 
             {showNew && (
                 <form onSubmit={handleCreate} className="client-form" style={{ marginBottom: '20px', maxWidth: '100%' }}>
@@ -159,12 +196,26 @@ function WorkOrders() {
                             {active.notes && <p style={{ color: '#94a3b8' }}><strong>Заметка:</strong> {active.notes}</p>}
 
                             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', margin: '14px 0' }}>
-                                <button onClick={async () => { await updateWorkOrderStatus(active.id, { status: 'IN_PROGRESS' }); loadOrders(); }}>В работу</button>
-                                <button onClick={async () => { await updateWorkOrderStatus(active.id, { status: 'COMPLETED' }); loadOrders(); }}>Завершить</button>
-                                <button onClick={async () => { await updateWorkOrderStatus(active.id, { isPaid: !active.is_paid }); loadOrders(); }}>
+                                <button
+                                    onClick={async () => { await updateWorkOrderStatus(active.id, { status: 'IN_PROGRESS' }); loadOrders(); }}
+                                    style={{ background: active.status === 'IN_PROGRESS' ? '#2563eb' : '#334155', color: '#fff' }}
+                                >
+                                    В работу
+                                </button>
+                                <button
+                                    onClick={async () => { await updateWorkOrderStatus(active.id, { status: 'COMPLETED' }); loadOrders(); }}
+                                    style={{ background: active.status === 'COMPLETED' ? '#15803d' : '#334155', color: '#fff' }}
+                                >
+                                    Завершить
+                                </button>
+                                <button
+                                    onClick={async () => { await updateWorkOrderStatus(active.id, { isPaid: !active.is_paid }); loadOrders(); }}
+                                    style={{ background: active.is_paid ? '#059669' : '#334155', color: '#fff' }}
+                                >
                                     {active.is_paid ? 'Оплачено' : 'Отметить оплату'}
                                 </button>
                             </div>
+
 
                             <form onSubmit={handleAddItem} style={{ background: '#0f172a', padding: '12px', borderRadius: '8px', marginBottom: '14px' }}>
                                 <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
@@ -186,7 +237,14 @@ function WorkOrders() {
                                         <span style={{ color: '#38bdf8', fontSize: '12px', marginRight: '6px' }}>[{cats[item.category]}]</span>
                                         <strong>{item.name}</strong> — {Number(item.quantity)} x {Number(item.unit_price).toLocaleString('ru-RU')} = <strong>{Number(item.line_total).toLocaleString('ru-RU')} руб.</strong>
                                     </div>
-                                    <button type="button" className="btn-delete" onClick={() => handleDeleteItem(item.id)}>Удалить</button>
+                                    <button
+                                        type="button"
+                                        onClick={() => handleDeleteItem(item.id)}
+                                        style={{ background: '#7f1d1d', color: '#fecaca', padding: '6px 10px', borderRadius: '6px' }}
+                                    >
+                                        Удалить
+                                    </button>
+
                                 </div>
                             ))}
 
