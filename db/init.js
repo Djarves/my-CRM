@@ -62,18 +62,17 @@ async function initDatabase() {
 
     try {
 
-        // Создаём старую таблицу клиентов,
-        // если её ещё нет.
+        console.log('⏳ Проверяем таблицу clients...');
         await pool.query(createClientsTable);
+        console.log('✅ clients готова');
 
-        // Создаём таблицу лидов.
+        console.log('⏳ Проверяем таблицу leads...');
         await pool.query(createLeadsTable);
+        console.log('✅ leads готова');
 
-        // Создаём таблицу Push-подписок.
-        await pool.query(
-            createPushSubscriptionsTable
-        );
-
+        console.log('⏳ Проверяем таблицу push_subscriptions...');
+        await pool.query(createPushSubscriptionsTable);
+        console.log('✅ push_subscriptions готова');
         console.log(
             '✅ База данных проверена'
         );
@@ -92,15 +91,15 @@ async function initDatabase() {
 
     } catch (error) {
 
-    // Показываем ошибку создания таблиц.
-    console.error(
-        '❌ Ошибка создания таблиц:',
-        error.message
-    );
+        // Показываем ошибку создания таблиц.
+        console.error(
+            '❌ Ошибка создания таблиц:',
+            error.message
+        );
 
-    // Передаём ошибку функции startServer().
-    throw error;
-}
+        // Передаём ошибку функции startServer().
+        throw error;
+    }
 }
 
 // Экспортируем функцию.

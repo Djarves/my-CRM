@@ -17,7 +17,7 @@ const pool = new Pool({
 
     // Максимум 10 одновременных подключений.
     max: 10,
-
+    maxUses: 3,
     // Закрываем простаивающее соединение через 10 секунд (раньше, чем его сбросит облако).
     idleTimeoutMillis: 10000,
 
@@ -36,6 +36,24 @@ const pool = new Pool({
 pool.on('error', (err) => {
     console.error('⚠️ Ошибка фонового соединения PostgreSQL:', err.message);
 });
+
+const originalConnect = pool.connect.bind(pool);
+pool.connect = (...args) => {
+    const res = originalConnect(...args);
+    if (res && typeof res.then === 'function') {
+        return res.then((client) => {
+            if (client && typeof client.on === 'function') {
+                client.on('error', (err) => {
+                    console.error('⚠️ Ошибка клиента PostgreSQL:', err.message);
+                });
+            }
+            return client;
+        });
+    }
+    return res;
+};
+
+
 
 // Экспортируем Pool.
 module.exports = pool;

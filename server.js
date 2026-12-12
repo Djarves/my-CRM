@@ -12,6 +12,11 @@ const cors = require('cors');
 // Загружаем переменные из .env.
 require('dotenv').config();
 
+process.on('uncaughtException', (err) => {
+    console.error('⚠️ Перехвачена системная ошибка (сервер продолжает работу):', err.message);
+});
+
+
 // Показываем путь к сертификату.
 console.log(
     'NODE_EXTRA_CA_CERTS:',
@@ -36,6 +41,9 @@ const initDatabase = require('./db/init');
 
 // Подключаем маршруты лидов.
 const leadsRoutes = require('./routes/leads.routes');
+
+// Подключаем маршруты заказ-нарядов.
+const workOrdersRoutes = require('./routes/work-orders.routes');
 
 // Подключаем маршруты Push-уведомлений.
 const pushRoutes = require('./routes/push.routes');
@@ -99,6 +107,7 @@ app.use('/api/auth', authRoutes);
 
 // Подключаем маршруты API.
 app.use('/api/leads', leadsRoutes);
+app.use('/api/work-orders', workOrdersRoutes);
 app.use('/api/push', pushRoutes);
 // Подключаем API глобального управления платформой.
 app.use('/api/platform', platformRoutes);

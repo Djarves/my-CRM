@@ -673,3 +673,74 @@ export async function loginDemo() {
     }
     return data;
 }
+
+// ==================================================
+// ЗАКАЗ-НАРЯДЫ (WORK ORDERS)
+// ==================================================
+
+export async function getWorkOrders() {
+    const response = await fetch(`${API_URL}/api/work-orders`, {
+        credentials: 'include',
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Не удалось загрузить заказ-наряды');
+    return data.workOrders;
+}
+
+export async function createWorkOrderFromLead(leadId, carData = {}) {
+    const response = await fetch(`${API_URL}/api/work-orders/from-lead/${leadId}`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(carData),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Не удалось создать заказ-наряд');
+    return data.workOrder;
+}
+
+export async function createWalkInWorkOrder(orderData) {
+    const response = await fetch(`${API_URL}/api/work-orders`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(orderData),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Не удалось создать заказ-наряд');
+    return data.workOrder;
+}
+
+export async function addWorkOrderItem(workOrderId, itemData) {
+    const response = await fetch(`${API_URL}/api/work-orders/${workOrderId}/items`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(itemData),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Не удалось добавить позицию');
+    return data.workOrder;
+}
+
+export async function deleteWorkOrderItem(workOrderId, itemId) {
+    const response = await fetch(`${API_URL}/api/work-orders/${workOrderId}/items/${itemId}`, {
+        method: 'DELETE',
+        credentials: 'include',
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Не удалось удалить позицию');
+    return data.workOrder;
+}
+
+export async function updateWorkOrderStatus(workOrderId, payload) {
+    const response = await fetch(`${API_URL}/api/work-orders/${workOrderId}`, {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Не удалось обновить статус заказа');
+    return data.workOrder;
+}

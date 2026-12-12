@@ -31,6 +31,9 @@ import AdminLayout from './components/AdminLayout';
 
 import MyConfigurator from './components/MyConfigurator';
 
+import WorkOrders from './components/WorkOrders';
+import { createWorkOrderFromLead } from './services/api';
+
 
 // Публичный универсальный конфигуратор организаций.
 import UniversalConfigurator from './pages/UniversalConfigurator';
@@ -515,7 +518,7 @@ function CrmApp() {
     direction
   ) {
     // Все основные этапы нашей воронки.
-        const statuses = [
+    const statuses = [
       'NEW',
       'CONTACTED',
       'WON',
@@ -869,6 +872,11 @@ function CrmApp() {
           🧩 Мой конфигуратор
         </button>
 
+        <button onClick={() => { window.location.href = '/work-orders'; }}>
+          🔧 Заказ-наряды
+        </button>
+
+
         {/* Кнопка выхода из аккаунта. */}
         <button
           onClick={handleLogout}
@@ -944,7 +952,7 @@ function CrmApp() {
           ВОРОНКА
           ================================================== */}
 
-            <div className="kanban-board">
+      <div className="kanban-board">
         <KanbanColumn
           title="🆕 Новые"
           status="NEW"
@@ -1058,6 +1066,23 @@ function CrmApp() {
             >
               ✏️ Редактировать
             </button>
+
+            <button
+              style={{ marginLeft: '10px', background: '#2563eb' }}
+              onClick={async () => {
+                try {
+                  const order = await createWorkOrderFromLead(selectedLead.id, {
+                    notes: selectedLead.description || selectedLead.goal || '',
+                  });
+                  window.location.href = `/work-orders?open=${order.id}`;
+                } catch (err) {
+                  alert(err.message);
+                }
+              }}
+            >
+              🔧 Оформить заказ-наряд
+            </button>
+
 
             {isEditing && (
               <div className="edit-form">
@@ -1380,6 +1405,9 @@ function App() {
       <Route path="/" element={<CrmApp />} />
 
       <Route path="/my-configurator" element={<MyConfigurator />} />
+
+      <Route path="/work-orders" element={<WorkOrders />} />
+
 
       {/* Публичный конфигуратор организации. */}
       <Route
